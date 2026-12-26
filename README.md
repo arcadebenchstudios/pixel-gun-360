@@ -74,3 +74,13 @@ python3 tools/verify_xex.py build/x360/pixelgun360.xex
 ```
 
 See [docs/BUILD_AND_DEPLOY.md](docs/BUILD_AND_DEPLOY.md) and [docs/CONTROLS.md](docs/CONTROLS.md).
+
+---
+
+## Like my work? Support me!
+
+If this project saved you time, helped you out, or just made your day a little better, consider tossing something into my donate box. Every bit helps keep these projects alive and free!
+
+[![Support Me](https://img.shields.io/badge/Support%20Me-Donate%20Box-00b894?style=for-the-badge&logo=heart&logoColor=white)](https://vaquinha.arcadebench.workers.dev/)
+
+> Directly: [Donate here](https://vaquinha.arcadebench.workers.dev/)
