@@ -1,0 +1,26 @@
+name: Build & Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  host-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL2 & Python Pillow
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libsdl2-dev python3-pil
+      - name: Configure and build host preview + tests (no proprietary data required)
+        run: |
+          cmake -S . -B build/host -G Ninja -DPG_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build/host
+      - name: Validate packager & converter CLI syntax
+        run: |
+          python3 -m py_compile tools/pg3d_convert.py tools/pg3d_convert_v2.py tools/packager.py tools/verify_xex.py
+          python3 tools/pg3d_convert_v2.py --help >/dev/null
+          python3 tools/packager.py --help >/dev/null

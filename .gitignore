@@ -1,0 +1,13 @@
+# Local build outputs
+build/
+dist/
+*.o
+*.obj
+*.elf
+*.xex
+*.log
+__pycache__/
+*.pyc
+
+# Upstream proprietary game decompilation kept strictly local (not redistributed)
+upstream/
