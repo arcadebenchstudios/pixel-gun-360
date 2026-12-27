@@ -81,3 +81,16 @@ python3 tools/verify_xex.py build/x360/pixelgun360.xex
 
 The clean port runtime, converter, packager, and scripts are released under the [MIT License](LICENSE). Third-party components retain their own licenses — see [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
 See [docs/BUILD_AND_DEPLOY.md](docs/BUILD_AND_DEPLOY.md) and [docs/CONTROLS.md](docs/CONTROLS.md) for more details.
+
+---
+
+## Like my work? Support me! / Gostou do meu trabalho? Me apoie!
+
+If this project saved you time, helped you out, or just made your day a little better, consider tossing something into my donate box. Supporting also gives you access to my **bench**, where you can interact with me directly, chat, and get firsthand updates on my projects. Every bit helps keep these projects alive and free!
+
+Se este projeto te economizou tempo, te ajudou ou apenas melhorou o seu dia, considere contribuir na minha vaquinha. Apoiar também te dá acesso à minha **bancada**, onde você pode interagir diretamente comigo, conversar e receber informações em primeira mão sobre os meus projetos. Qualquer ajuda mantém esses projetos vivos e gratuitos!
+
+[![Support Me](https://img.shields.io/badge/Support%20Me-Donate%20Box-00b894?style=for-the-badge&logo=heart&logoColor=white)](https://vaquinha.arcadebench.workers.dev/)
+[![Apoiar](https://img.shields.io/badge/Apoiar-Vaquinha-00b894?style=for-the-badge&logo=heart&logoColor=white)](https://vaquinha.arcadebench.workers.dev/)
+
+> Directly / Diretamente: [Donate here / Doe aqui](https://vaquinha.arcadebench.workers.dev/)
