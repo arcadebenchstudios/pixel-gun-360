@@ -7,6 +7,7 @@
 #include "engine/core/pg_types.h"
 #include "engine/input/pg_input.h"
 #include "src/pg3d_data.h"
+#include "src/pg3d_loc.h"
 
 enum {
 	PG3D_MAX_ENEMIES_LIVE = 25,
@@ -218,6 +219,7 @@ typedef struct {
 	bool pad_connected[PG_MAX_LOCAL_PLAYERS];
 	bool invert_y[PG_MAX_LOCAL_PLAYERS];
 	float sensitivity;
+	Pg3dLang lang;
 	int32_t menu_cursor;
 	int32_t lobby_cursor;
 	int32_t pause_cursor;

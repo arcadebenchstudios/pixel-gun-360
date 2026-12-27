@@ -1,8 +1,8 @@
 # Pixel Gun 3D 2.7/2.8 — Native Xbox 360 Port
 
-Native C17 Xbox 360 (RGH/JTAG) port of classic **Pixel Gun 3D 2.7/2.8**, targeting Aurora via [`xenosworks/xsdk`](https://github.com/xenosworks/xsdk) and the Xenos GPU, with **1P–4P local split-screen** across **Co-op Campaign**, **Deathmatch**, and **Capture the Flag**.
+Native C17 Xbox 360 (RGH/JTAG) port of classic **Pixel Gun 3D 2.7/2.8**, targeting Aurora via [`xenosworks/xsdk`](https://github.com/xenosworks/xsdk) and the Xenos GPU, with **1P–4P local split-screen** across **Co-op Campaign**, **Deathmatch**, and **Capture the Flag**, plus **English**, **Brazilian Portuguese (`PT-BR`)**, and experimental **Russian (`RU`)** locales.
 
-> **Important (Proprietary Assets):** This repository contains only the clean port runtime, asset converter, companion packager, build scripts, and documentation. Original game files (`upstream/`) and generated binary packs (`build/data/`, `dist/`) are **gitignored** and must NOT be redistributed. See [docs/PROVENANCE_AND_ASSESSMENT.md](docs/PROVENANCE_AND_ASSESSMENT.md).
+> **Disclaimer & Proprietary Assets:** This is an **unofficial fan-made port** and is not affiliated with or endorsed by the original developers or publishers. This repository contains **only** the clean port runtime, asset converter, companion packager, build scripts, and documentation. Original game files (`upstream/`) and generated binary packs (`build/data/`, `dist/`) are **gitignored** and are NOT included or redistributed. Users must supply their own legally obtained assets. See [docs/PROVENANCE_AND_ASSESSMENT.md](docs/PROVENANCE_AND_ASSESSMENT.md).
 
 ## Quick Start for Players (No Compiler Required!)
 
@@ -14,7 +14,7 @@ python3 -m pip install -r tools/requirements.txt
 python3 tools/packager.py
 ```
 1. Select your **PG3D-2.7** folder (required — root or `Assets/`).
-2. Optionally select **PG3D-2.8** (adds `ARENA`, `GLUK`, `PRISON 2`) and/or **extra weapons** (adds 8 classic weapons).
+2. Optionally select **PG3D-2.8** (adds clean `ARENA` and `GLUK DAY`) and/or **extra weapons** (adds 8 classic weapons).
 3. Click **1. Build Data Pack** — produces an Aurora-ready folder (`pixelgun360.xex` + `data/*.bin`).
 4. Either copy that folder to USB / `Hdd1:\Games\PixelGun360\`, or enter your Xbox 360 IP and click **2. Send to Xbox 360 (FTP)**.
 
@@ -38,22 +38,26 @@ Hdd1:\Games\PixelGun360\
     ├── ui.bin
     ├── weapons.bin
     ├── enemies.bin
-    └── level_0.bin ... level_10.bin   (level_0..7 if PG3D-2.7 only)
+    └── level_0.bin ... level_7.bin   (level_0..5 if PG3D-2.7 only)
 ```
 
 ---
 
 ## What Is Included
 
-- **Asset Converter (`tools/pg3d_convert_v2.py`):**
-  - Supports **PG3D-2.7** standalone (8 maps, 6 weapons) or full pack with optional **PG3D-2.8** (11 maps) and **extra classic weapons** (14 weapons total).
-  - Imports baked `.exr` lightmaps + UV2 on campaign levels, articulated enemy rigs + `.anim` clips, `player.png` human character rig, audio (11,025 Hz mono s16 BE PCM), and UI/weapon icon textures.
+- **Curated, Playable Map Roster (8 maps total):**
+  - **PG3D-2.7 (base, 6 maps):** `CEMETERY`, `MAZE`, `CITY`, `HOSPITAL` (fixed interior spawn), `GLUK`, `AREA 51`.
+  - **PG3D-2.8 (optional, +2 maps):** `ARENA` and `GLUK DAY`.
+  - *(Broken/unplayable upstream scenes are excluded: `Level2.unity` untextured prototype, `level1_prison.unity` garbled textures, and `level_jail_2.unity` sideways 220k-tri export.)*
+- **Weapons (6 base or 14 total with optional pack):** Classic PG3D-2.7 weapons + optional `AK-47`, `MP5`, `DESERT EAGLE`, `COMBAT KNIFE`, `MINIGUN`, `RAILGUN`, `GLOCK 18`, `M16 RIFLE`.
 - **Game Modes & Multiplayer (`src/pg3d_sim.c`):**
   - **Co-op Campaign**, **Deathmatch**, and **Capture the Flag** (Blue vs Red).
-  - **1P / 2P / 3P / 4P local split-screen** with independent controllers, cameras, HUDs, weapons, ammo, and health.
-  - **Toggleable human-like bots** (`OFF / 4 / 6 / 8`) with dual-height 8-direction obstacle avoidance, anti-stuck detour recovery, crosshair evasion, ranged weapons attached directly to the right hand, and balanced CTF offense/defense roles.
+  - **1P / 2P / 3P / 4P local split-screen** with independent controllers, radial deadzones (prevents resting stick drift), cameras, HUDs, weapons, ammo, and health.
+  - **Toggleable human-like bots** (`OFF / 4 / 6 / 8`) with dual-height 8-direction obstacle avoidance, anti-stuck detour recovery, crosshair evasion, ranged weapons held directly in the right hand, and balanced CTF offense/defense roles.
+- **Languages (`src/pg3d_font.h`, `src/pg3d_loc.h`):**
+  - Built-in UTF-8 5×10 bitmap font supporting **English**, **Brazilian Portuguese (`PORTUGUÊS (BR)`)**, and experimental **Russian (`РУССКИЙ (БЕТА)`)**. Switch live in the Main Menu, Lobby, or Pause Menu. *(Original baked image sprites like `ENTER THE FORTRESS`, `PAUSE`, and `GAME OVER` remain English.)*
 - **Native Xbox 360 Build (`build/x360/pixelgun360.xex`):**
-  - ~606 KB XEX2, Title ID `0x50473336`, `image_size: 1.00 MiB`, 8 compiled Xenos shaders (`world`, `level`, `hud`, `ui_tex`), 0 warnings under `-Wall -Wextra -Werror`.
+  - ~614 KB XEX2, Title ID `0x50473336`, `image_size: 2.00 MiB`, 8 compiled Xenos shaders (`world`, `level`, `hud`, `ui_tex`), 0 warnings under `-Wall -Wextra -Werror`.
 
 ## Building from Source (Developers)
 
@@ -65,7 +69,7 @@ ctest --test-dir build/host --output-on-failure
 # 2. Convert local assets (uses upstream/PG3D-2.7 + optional PG3D-2.8 / extra_weapons)
 python3 tools/pg3d_convert_v2.py
 
-# 3. Build native Xbox 360 .xex (requires xsdk-gcc toolchain)
+# 3. Build native Xbox 360 .xex (requires xsdk-gcc toolchain at $HOME/xsdk-gcc or XSDK_TOOLCHAIN=...)
 ./scripts/build_x360.sh
 python3 tools/verify_xex.py build/x360/pixelgun360.xex
 
@@ -73,4 +77,7 @@ python3 tools/verify_xex.py build/x360/pixelgun360.xex
 ./scripts/deploy_ftp.sh <XBOX_IP> xboxftp xboxftp Hdd1/Games/PixelGun360
 ```
 
-See [docs/BUILD_AND_DEPLOY.md](docs/BUILD_AND_DEPLOY.md) and [docs/CONTROLS.md](docs/CONTROLS.md).
+## License
+
+The clean port runtime, converter, packager, and scripts are released under the [MIT License](LICENSE). Third-party components retain their own licenses — see [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+See [docs/BUILD_AND_DEPLOY.md](docs/BUILD_AND_DEPLOY.md) and [docs/CONTROLS.md](docs/CONTROLS.md) for more details.

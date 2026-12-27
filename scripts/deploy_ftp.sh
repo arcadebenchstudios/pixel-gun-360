@@ -15,7 +15,7 @@ if [ ! -f "$XEX" ]; then
 	exit 1
 fi
 if [ ! -f "$DATA_DIR/manifest.bin" ]; then
-	echo "ERROR: $DATA_DIR/manifest.bin not found. Run python3 tools/pg3d_convert.py first." >&2
+	echo "ERROR: $DATA_DIR/manifest.bin not found. Run python3 tools/pg3d_convert_v2.py (or tools/packager.py) first." >&2
 	exit 1
 fi
 

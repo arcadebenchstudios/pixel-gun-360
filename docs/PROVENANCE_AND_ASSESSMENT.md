@@ -6,7 +6,7 @@ Prior work in this directory was a clean-room voxel recreation (`Pixel Pool`, pr
 
 | Component | Status | Reason |
 |---|---|---|
-| `third_party/xsdk` (`xenosworks/xsdk`) + `/media/miguel/Leonida/xsdk-gcc` | **REUSED** | Verified native PowerPC GCC 15.3.0 toolchain, `glslang-xenon`, `libxsdk.a`, `host/libxsc.so`, XEX2 packer. |
+| `third_party/xsdk` (`xenosworks/xsdk`) + `$HOME/xsdk-gcc` | **REUSED** | Verified native PowerPC GCC 15.3.0 toolchain, `glslang-xenon`, `libxsdk.a`, `host/libxsc.so`, XEX2 packer. |
 | `cmake/xsdk_c_only.cmake`, `tools/verify_xex.py`, `scripts/deploy_ftp.sh`, `scripts/finish_c_toolchain.sh` | **REUSED** | Verified Linux → XEX2 build, validation, and Aurora FTP deployment pipeline. |
 | `engine/input/pg_input.c` | **REUSED** | Clean 4-controller Xbox 360 `XamInputGetState(0..3)` + deadzone + rumble + host fallback. |
 | `engine/filesystem/pg_io.h`, `engine/core/pg_math.h` | **REUSED & EXTENDED** | Endian-safe I/O, logging, math (extended with **left-handed Y-up** Unity camera & quaternion helpers). |
@@ -99,10 +99,16 @@ Prior work in this directory was a clean-room voxel recreation (`Pixel Pool`, pr
 - **Real Articulated Player Model (`player_rig`):** Added the 8-part PG3D-2.7 character rig textured with `Texture2D/player.png` in `enemies.bin` (`PGE2`), animated via `Zombie_Walk.anim` for 2P–4P split-screen teammates with P1–P4 color indicator diamonds (`area51_4p_v2.png`).
 - **Real `.anim` Keyframe Clip Playback (`src/pg3d_anim.h`):** Parsed uncompressed Unity YAML `m_RotationCurves` + `m_PositionCurves` for all 7 enemies (`walk`, `attack`, `dead`) and weapons (`Shoot`/`Reload` curves), evaluated via quaternion `slerp` + linear position lerp on both OpenGL and Xenos GPU.
 - **Baked `.exr` Lightmaps (`PGL2`):** Binary parser extracts `m_LightmappedRendererData` + `m_LightmappedRendererDataIDs` from Unity 2017 `LightingData.asset` (`195` objs in Cemetery, `252` Maze, `411` City, `338` Forest, `284` Hospital, `38` Prison, `602` Area 51); `ffmpeg` decodes `Lightmap-N_comp_light.exr` to 256×256 ARGB textures with UV2 (`a_uv2`) sampled on slot 1 via new `shaders/level.vert` & `shaders/level.frag` (verified in `cemetery_v3.png`, `city_v3.png`, `area51_4p_v2.png`).
-- **Extra Maps (`PixelArchives/PG3D-2.8`, cloned to gitignored `upstream/PG3D-2.8`):** Added `ARENA` (`level_8.bin`), `GLUK` (`level_9.bin`), and `PRISON 2` (`level_10.bin`, `220,579` tris — note: spawn position inside `PRISON 2` clips a door wall and needs adjustment). Total: **11 real maps**.
-- **Extra Weapons (`harunuysali07/pixel-gun-3d-assets`, selectively downloaded to gitignored `upstream/extra_weapons`):** Added `AK-47`, `MP5`, `DESERT EAGLE`, `COMBAT KNIFE`, `MINIGUN`, `RAILGUN`, `GLOCK 18`, and `M16 RIFLE` (`.obj` + diffuse `.png` + icons). Total: **14 real weapons** (`weapons.bin` `PGW2`).
-- **Verified Builds & Tests:**
-  - `python3 tools/pg3d_convert_v2.py`: exit `0`, `72.50 MB` total in `build/data/`.
-  - `pg3d_tests` (`ctest`): **100% passed** (11 levels, 14 weapons, 7 animated enemies centered at `<3.5m` from origin, `player_rig`, lightmaps on all 7 campaign scenes, 4P movement, zombie spawning, portal unlock).
-  - `build/x360/pixelgun360.xex`: `565,248` bytes (`552 KB`), Title ID `0x50473336`, `image_size: 0.94 MiB`, **8 Xenos shaders compiled**, **PASS** from `tools/verify_xex.py`.
-- **Remaining Work:** Physical RGH/JTAG console testing awaits console IP/FTP access; `PRISON 2` (`level_10.bin`) spawn offset needs adjustment; `.obj` extra weapon icons reuse `glock_icon`/`spas_icon` where individual icons were absent.
+- **Curated Playable Map Roster (8 maps):** Audited all 11 scenes visually and against both `Switcher.cs` tables (`PG3D-2.7` & `PG3D-2.8`):
+  - **6 clean PG3D-2.7 maps:** `CEMETERY` (`Level1_cementery.unity`), `MAZE` (`Level2_maze.unity`), `CITY` (`Level3_city.unity`), `HOSPITAL` (`level4.unity`, interior Reception spawn fixed), `GLUK` (`level6.unity`), `AREA 51` (`Level_Area51.unity`).
+  - **2 clean PG3D-2.8 maps:** `ARENA` (`Arena.unity`, replacing broken/garbled `level1_prison.unity`) and `GLUK DAY` (`Gluk.unity`).
+  - **Removed unplayable scenes:** `Level2.unity` (untextured prototype with `0` collision tris), `level1_prison.unity` (missing/garbled textures), and `level_jail_2.unity` (exports rotated sideways at 220k tris / 22 MB).
+- **Extra Weapons (`harunuysali07/pixel-gun-3d-assets`, optional local pack in gitignored `upstream/extra_weapons`):** Added `AK-47`, `MP5`, `DESERT EAGLE`, `COMBAT KNIFE`, `MINIGUN`, `RAILGUN`, `GLOCK 18`, and `M16 RIFLE` (`.obj` + diffuse `.png` + icons). Total: **14 weapons** (`weapons.bin` `PGW2`), with graceful 6-weapon fallback when omitted.
+- **Additional Features & Fixes:**
+  - Human FPS pose (`pg3d_eval_human_rig`) replacing zombie walk shamble on `player_rig`; weapons attached directly to the right-hand grip matrix (`out_hand_world`).
+  - Capture the Flag mode + toggleable human-like bots (`OFF / 4 / 6 / 8`) with dual-height 8-direction obstacle avoidance, crosshair evasion, and balanced CTF offense/defense roles.
+  - Upright Combat Knife viewmodel hold & diagonal slash animation.
+  - Radial stick deadzones (`8689` move / `10500` look) fixing resting drift on worn P2–P4 controllers.
+  - UTF-8 5×10 bitmap font (`src/pg3d_font.h`) + localization tables (`src/pg3d_loc.h`) for **English**, **Brazilian Portuguese (`PT-BR`)**, and experimental **Russian (`РУССКИЙ (БЕТА)`)**.
+  - Cross-platform GUI/CLI companion packager (`tools/packager.py`) + one-click scripts (`scripts/build_data.sh`, `scripts/build_data.bat`).
+- **Remaining Notes:** `.obj` extra weapon icons reuse `glock_icon`/`spas_icon` where individual icons were absent; baked image buttons (`start_btn`, `pause_title`, `gameover`) remain English sprites from `ui.bin`; language/sensitivity settings do not yet persist across launches.

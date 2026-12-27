@@ -7,6 +7,8 @@
 #include "game/multiplayer/pg_multiplayer.h"
 #include "src/pg3d_anim.h"
 #include "src/pg3d_data.h"
+#include "src/pg3d_font.h"
+#include "src/pg3d_loc.h"
 #include "src/pg3d_sim.h"
 
 static int g_pass = 0;
@@ -23,7 +25,7 @@ static Pg3dGame s_game;
 int main(void)
 {
 	CHECK(pg3d_assets_load_core(&s_assets, "build/data"), "load core PG3D-2.7/2.8 packs");
-	CHECK(s_assets.level_count == 11, "11 original levels registered");
+	CHECK(s_assets.level_count == 8, "8 curated playable levels registered");
 	CHECK(s_assets.weapon_count == 14, "14 weapons loaded (6 PG3D-2.7 + 8 extra)");
 	CHECK(s_assets.enemy_count == 7, "7 articulated enemy rigs loaded");
 	CHECK(s_assets.player_rig.part_count >= 6, "real articulated PG3D player rig loaded");
@@ -58,11 +60,11 @@ int main(void)
 		}
 	}
 
-	// Load and validate ALL 11 real levels + verify baked lightmaps on campaign scenes!
+	// Load and validate ALL 8 curated playable levels + verify baked lightmaps on campaign scenes!
 	for (int32_t lv = 0; lv < s_assets.level_count; lv++) {
 		CHECK(pg3d_assets_load_level(&s_assets, lv), "level_N.bin (PGL2) loads cleanly");
 		CHECK(s_assets.active_level.batch_count > 0 && s_assets.active_level.tex_count > 0, "level has geometry+textures");
-		if (lv <= 6)
+		if (lv <= 5)
 			CHECK(s_assets.active_level.lm_count > 0, "campaign level has baked EXR lightmaps");
 		printf("  level[%2d] %-10s batches=%3u tex=%2u lm=%u tri_col=%5u box_col=%2u zones=%2u\n",
 			lv, s_assets.active_level.name,
@@ -70,6 +72,22 @@ int main(void)
 			(unsigned)s_assets.active_level.lm_count, (unsigned)s_assets.active_level.tri_col_count,
 			(unsigned)s_assets.active_level.box_col_count, (unsigned)s_assets.active_level.enemy_zone_count);
 	}
+
+	// Verify accurate map names & Hospital spawns INSIDE on the floor (not on top of the 3.0m roof!)
+	CHECK(strcmp(s_assets.levels[3].name, "HOSPITAL") == 0, "level 3 is HOSPITAL");
+	CHECK(strcmp(s_assets.levels[4].name, "GLUK") == 0, "level 4 is GLUK");
+	CHECK(strcmp(s_assets.levels[5].name, "AREA 51") == 0, "level 5 is AREA 51");
+	CHECK(strcmp(s_assets.levels[6].name, "ARENA") == 0, "level 6 is ARENA (clean PG3D-2.8)");
+	CHECK(strcmp(s_assets.levels[7].name, "GLUK DAY") == 0, "level 7 is GLUK DAY");
+	CHECK(pg3d_assets_load_level(&s_assets, 3), "load HOSPITAL");
+	pg3d_sim_init(&s_game, &s_assets);
+	pg3d_sim_start_campaign(&s_game, 3);
+	s_game.request_level_reload = false;
+	s_game.loading_timer = 0.0f;
+	PgPadState hpads[4];
+	memset(hpads, 0, sizeof(hpads));
+	pg3d_sim_update(&s_game, hpads, 1.0f / 30.0f);
+	CHECK(s_game.players[0].pos.y < 0.8f, "HOSPITAL spawns player INSIDE on floor (not on 3.0m roof)");
 
 	// Reload Cemetery for sim tests
 	CHECK(pg3d_assets_load_level(&s_assets, 0), "reload Cemetery");
@@ -199,6 +217,27 @@ int main(void)
 	}
 	CHECK(max_travel > 5.0f, "City bots actively navigate across map");
 	CHECK(unstuck_bots >= 6, "City bots escape obstacles instead of pinning into walls");
+
+	// Verify Brazilian Portuguese & experimental Russian localization + UTF-8 glyph coverage
+	{
+		const Pg3dStrings *pt = pg3d_loc_get(PG3D_LANG_PT_BR);
+		const Pg3dStrings *ru = pg3d_loc_get(PG3D_LANG_RU);
+		CHECK(strcmp(pt->menu_play, "JOGAR CAMPANHA") == 0, "PT-BR menu string loaded");
+		CHECK(strcmp(pg3d_loc_map_name(PG3D_LANG_PT_BR, "CEMETERY"), "CEMITÉRIO") == 0, "PT-BR map name translated");
+		CHECK(strcmp(pg3d_loc_map_name(PG3D_LANG_RU, "HOSPITAL"), "БОЛЬНИЦА") == 0, "RU map name translated");
+		CHECK(strcmp(pg3d_loc_weapon_name(PG3D_LANG_PT_BR, "SHOTGUN"), "ESCOPETA") == 0, "PT-BR weapon name translated");
+		CHECK(pg3d_utf8_strlen(ru->lobby_title) > 5, "UTF-8 strlen decodes Russian Cyrillic");
+		const char *sample = "ÁÀÂÃÇÉÊÍÓÔÕÚАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+		int non_empty = 0, total = 0;
+		while (*sample) {
+			uint8_t rows[10];
+			pg3d_glyph_rows(pg3d_utf8_next(&sample), rows);
+			int lit = 0; for (int r = 0; r < 10; r++) if (rows[r]) lit++;
+			if (lit > 0) non_empty++;
+			total++;
+		}
+		CHECK(non_empty == total && total == 45, "all 12 PT-BR accented + 33 Russian Cyrillic glyphs render");
+	}
 
 	pg3d_assets_free_all(&s_assets);
 	printf("PG3D-2.7/2.8 v2 port tests: %d passed, %d failed\n", g_pass, g_fail);

@@ -14,6 +14,9 @@
 #include "engine/filesystem/pg_io.h"
 #include "game/multiplayer/pg_multiplayer.h"
 #include "src/pg3d_anim.h"
+#include "src/pg3d_audio.h"
+#include "src/pg3d_font.h"
+#include "src/pg3d_loc.h"
 
 static bool s_quit = false;
 static uint32_t s_w = 1280, s_h = 720;
@@ -294,39 +297,9 @@ static void draw_rect_gl(float x, float y, float w, float h, uint32_t argb)
 	glEnd();
 }
 
-static const uint8_t *glyph5x7(char c)
-{
-	static const uint8_t zero[7] = {0};
-	static const uint8_t digits[10][7] = {
-		{14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,6,8,16,31},{30,1,1,14,1,1,30},{2,6,10,18,31,2,2},
-		{31,16,30,1,1,17,14},{14,16,30,17,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,2,12}
-	};
-	static const uint8_t alpha[26][7] = {
-		{14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{14,17,16,16,16,17,14},{30,17,17,17,17,17,30},
-		{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,14},{17,17,17,31,17,17,17},
-		{14,4,4,4,4,4,14},{7,2,2,2,18,18,12},{17,18,20,24,20,18,17},{16,16,16,16,16,16,31},
-		{17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},{30,17,17,30,16,16,16},
-		{14,17,17,17,21,18,13},{30,17,17,30,20,18,17},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},
-		{17,17,17,17,17,17,14},{17,17,17,17,17,10,4},{17,17,17,21,21,27,17},{17,17,10,4,10,17,17},
-		{17,17,10,4,4,4,4},{31,1,2,4,8,16,31}
-	};
-	static const uint8_t dash[7] = {0,0,0,31,0,0,0};
-	static const uint8_t colon[7] = {0,4,4,0,4,4,0};
-	static const uint8_t slash[7] = {1,2,2,4,8,8,16};
-	static const uint8_t dot[7] = {0,0,0,0,0,4,4};
-	if (c >= '0' && c <= '9') return digits[c - '0'];
-	if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-	if (c >= 'A' && c <= 'Z') return alpha[c - 'A'];
-	if (c == '-') return dash;
-	if (c == ':') return colon;
-	if (c == '/') return slash;
-	if (c == '.') return dot;
-	return zero;
-}
-
 static void draw_text_gl(float x, float y, float sc, uint32_t argb, const char *fmt, ...)
 {
-	char buf[96];
+	char buf[192];
 	va_list ap;
 	va_start(ap, fmt);
 	vsnprintf(buf, sizeof(buf), fmt, ap);
@@ -334,17 +307,23 @@ static void draw_text_gl(float x, float y, float sc, uint32_t argb, const char *
 	glBindTexture(GL_TEXTURE_2D, s_white_tex);
 	glColor4f(((argb >> 16) & 255u) / 255.0f, ((argb >> 8) & 255u) / 255.0f, (argb & 255u) / 255.0f, ((argb >> 24) & 255u) / 255.0f);
 	glBegin(GL_QUADS);
-	for (int i = 0; buf[i]; i++) {
-		const uint8_t *g = glyph5x7(buf[i]);
-		for (int r = 0; r < 7; r++) {
+	const char *p = buf;
+	float cx = x;
+	while (*p) {
+		const uint32_t cp = pg3d_utf8_next(&p);
+		uint8_t rows[10];
+		pg3d_glyph_rows(cp, rows);
+		for (int r = 0; r < 10; r++) {
+			if (!rows[r]) continue;
 			for (int c = 0; c < 5; c++) {
-				if (g[r] & (1 << (4 - c))) {
-					const float px = x + i * 6.0f * sc + c * sc;
-					const float py = y + r * sc;
+				if (rows[r] & (1 << (4 - c))) {
+					const float px = cx + c * sc;
+					const float py = y + (r - 2) * sc;
 					glVertex2f(px, py); glVertex2f(px + sc, py); glVertex2f(px + sc, py + sc); glVertex2f(px, py + sc);
 				}
 			}
 		}
+		cx += 6.0f * sc;
 	}
 	glEnd();
 }
@@ -699,31 +678,65 @@ bool pg3d_render_frame(const Pg3dGame *g, const PgPadState pads[PG_MAX_LOCAL_PLA
 	glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0, s_w, s_h, 0, -1, 1);
 	glMatrixMode(GL_MODELVIEW); glLoadIdentity();
 
+	const Pg3dStrings *tr = pg3d_loc_get(g->lang);
 	if (g->scene == PG3D_SCENE_MENU) {
 		draw_rect_gl(0, 0, (float)s_w, (float)s_h, 0x90000000u);
-		draw_ui_tex_gl(a, "splash", s_w * 0.5f - 280.0f, 36.0f, 560.0f, 220.0f, 0xFFFFFFFFu);
-		draw_ui_tex_gl(a, "best_score", s_w * 0.5f - 140.0f, 272.0f, 280.0f, 56.0f, 0xFFFFFFFFu);
-		draw_text_gl(s_w * 0.5f - 20.0f, 290.0f, 2.5f, 0xFFFFD840u, "%d", g->best_score);
-		const char *items[4] = { "PLAY CAMPAIGN", "LOCAL 1P-4P / MAPS", "AUDIO ON/OFF", "QUIT" };
-		for (int i = 0; i < 4; i++) {
-			draw_rect_gl(s_w * 0.5f - 180.0f, 355.0f + i * 62.0f, 360.0f, 50.0f, g->menu_cursor == i ? 0xDD1E3A5Fu : 0xAA111827u);
-			draw_text_gl(s_w * 0.5f - 140.0f, 372.0f + i * 62.0f, 2.2f, 0xFFFFFFFFu, "%s", items[i]);
+		draw_ui_tex_gl(a, "splash", s_w * 0.5f - 280.0f, 32.0f, 560.0f, 210.0f, 0xFFFFFFFFu);
+		draw_ui_tex_gl(a, "best_score", s_w * 0.5f - 140.0f, 256.0f, 280.0f, 56.0f, 0xFFFFFFFFu);
+		draw_text_gl(s_w * 0.5f - 20.0f, 274.0f, 2.5f, 0xFFFFD840u, "%d", g->best_score);
+		char lang_item[64];
+		snprintf(lang_item, sizeof(lang_item), tr->menu_lang_fmt, tr->lang_name);
+		const char *items[5] = { tr->menu_play, tr->menu_local, pg3d_audio_is_enabled() ? tr->audio_on : tr->audio_off, lang_item, tr->menu_quit };
+		for (int i = 0; i < 5; i++) {
+			draw_rect_gl(s_w * 0.5f - 200.0f, 332.0f + i * 56.0f, 400.0f, 46.0f, g->menu_cursor == i ? 0xDD1E3A5Fu : 0xAA111827u);
+			draw_text_gl(s_w * 0.5f - 170.0f, 347.0f + i * 56.0f, 2.0f, 0xFFFFFFFFu, "%s", items[i]);
 		}
-		draw_ui_tex_gl(a, "start_btn", s_w * 0.5f + 220.0f, 355.0f, 180.0f, 80.0f, 0xFFFFFFFFu);
+		draw_ui_tex_gl(a, "start_btn", s_w * 0.5f + 224.0f, 332.0f, 180.0f, 80.0f, 0xFFFFFFFFu);
+		draw_text_gl(40.0f, (float)s_h - 36.0f, 1.6f, 0xFFE2E8F0u,
+			tr->menu_footer_fmt, a->level_count, (unsigned)a->weapon_count, (unsigned)fps);
 	} else if (g->scene == PG3D_SCENE_LOBBY) {
 		draw_rect_gl(0, 0, (float)s_w, (float)s_h, 0xB8080D16u);
-		draw_text_gl(80, 52, 3.5f, 0xFF38BDF8u, "LOCAL MULTIPLAYER AND MAPS");
+		draw_text_gl(80, 44, 3.2f, 0xFF38BDF8u, "%s", tr->lobby_title);
+		const Pg3dLevelInfo *li = &a->levels[g->current_level];
+		const char *labels[8] = {
+			tr->lbl_players, tr->lbl_map, tr->lbl_mode, tr->lbl_bots,
+			tr->lbl_weapons, tr->lbl_sens, tr->lbl_lang, tr->lbl_start
+		};
+		char vals[8][64];
+		snprintf(vals[0], 64, tr->val_split_fmt, g->local_players);
+		snprintf(vals[1], 64, "<  %s (%d/%d)  >", pg3d_loc_map_name(g->lang, li->name), g->current_level + 1, a->level_count);
+		snprintf(vals[2], 64, "<  %s  >", g->mode == PG3D_MODE_CTF ? tr->mode_ctf : (g->mode == PG3D_MODE_DM ? tr->mode_dm : tr->mode_coop));
+		if (g->bot_count > 0) {
+			char btxt[32];
+			snprintf(btxt, sizeof(btxt), tr->bots_fmt, g->bot_count);
+			snprintf(vals[3], 64, "<  %s  >", btxt);
+		} else {
+			snprintf(vals[3], 64, "<  %s  >", tr->bots_off);
+		}
+		snprintf(vals[4], 64, "<  %s  >", g->unlock_all_weapons ? tr->wpn_all : tr->wpn_classic);
+		snprintf(vals[5], 64, "<  %.2fx  >", g->sensitivity);
+		snprintf(vals[6], 64, "<  %s  >", tr->lang_name);
+		snprintf(vals[7], 64, "%s", tr->press_start);
+		for (int i = 0; i < 8; i++) {
+			const bool sel = (g->lobby_cursor == i);
+			draw_rect_gl(72.0f, 112.0f + i * 54.0f, 708.0f, 44.0f, sel ? 0xDD1E3A5Fu : 0xAA0F172Au);
+			draw_text_gl(92.0f, 126.0f + i * 54.0f, 1.9f, sel ? 0xFFFFFFFFu : 0xFFCBD5E1u, "%s", labels[i]);
+			draw_text_gl(360.0f, 126.0f + i * 54.0f, 1.9f, sel ? 0xFFFFD840u : 0xFF94A3B8u, "%s", vals[i]);
+		}
 		for (int p = 0; p < 4; p++) {
-			draw_rect_gl(820.0f, 128.0f + p * 98.0f, 380.0f, 84.0f, p < g->local_players ? 0xCC1E293Bu : 0x660F172Au);
-			draw_rect_gl(820.0f, 128.0f + p * 98.0f, 10.0f, 84.0f, g->players[p].color_argb);
-			draw_text_gl(848, 148 + p * 98, 2.5f, 0xFFFFFFFFu, "PLAYER %d PAD %d %s", p + 1, p + 1, pads[p].connected ? "OK" : "");
+			draw_rect_gl(820.0f, 120.0f + p * 98.0f, 392.0f, 84.0f, p < g->local_players ? 0xCC1E293Bu : 0x660F172Au);
+			draw_rect_gl(820.0f, 120.0f + p * 98.0f, 10.0f, 84.0f, g->players[p].color_argb);
+			draw_text_gl(844, 134 + p * 98, 2.2f, p < g->local_players ? 0xFFFFFFFFu : 0xFF64748Bu, tr->player_pad_fmt, p + 1, p + 1);
+			draw_text_gl(844, 168 + p * 98, 1.5f, pads[p].connected ? 0xFF4ADE80u : 0xFFFBBF24u,
+				p < g->local_players ? (pads[p].connected ? tr->pad_ready : tr->pad_plug) : tr->pad_inactive);
 		}
 	} else if (g->scene == PG3D_SCENE_LOADING) {
 		char key[24];
 		snprintf(key, sizeof(key), "load_%d", (g->current_level < 7 ? g->current_level + 1 : 1));
 		draw_ui_tex_gl(a, key, 0, 0, (float)s_w, (float)s_h, 0xFFFFFFFFu);
 		draw_rect_gl(0, (float)s_h - 64.0f, (float)s_w, 64.0f, 0xB0000000u);
-		draw_text_gl(40, (float)s_h - 42.0f, 2.5f, 0xFFFFFFFFu, "LOADING %s %dP", a->levels[g->current_level].name, g->local_players);
+		draw_text_gl(40, (float)s_h - 42.0f, 2.2f, 0xFFFFFFFFu, tr->loading_fmt,
+			pg3d_loc_map_name(g->lang, a->levels[g->current_level].name), g->local_players, g->pvp_mode ? "PVP" : "CO-OP");
 	} else {
 		const int32_t lc = g->local_players;
 		for (int32_t p = 0; p < lc; p++) {
@@ -739,14 +752,17 @@ bool pg3d_render_frame(const Pg3dGame *g, const PgPadState pads[PG_MAX_LOCAL_PLA
 			if (g->mode == PG3D_MODE_CTF) {
 				const int sec = (int)(g->match_timer > 0.0f ? g->match_timer : 0.0f);
 				draw_text_gl(vp.x + vp.w - 180.0f * sc, vp.y + 34.0f * sc, 1.7f * sc, 0xFF38BDF8u,
-					"B:%d R:%d %d:%02d", g->team_score[0], g->team_score[1], sec / 60, sec % 60);
+					tr->hud_ctf_fmt, g->team_score[0], g->team_score[1], sec / 60, sec % 60);
 			} else if (g->mode == PG3D_MODE_DM) {
 				const int sec = (int)(g->match_timer > 0.0f ? g->match_timer : 0.0f);
 				draw_text_gl(vp.x + vp.w - 178.0f * sc, vp.y + 34.0f * sc, 1.8f * sc, 0xFFFFD840u,
-					"K:%d %d:%02d", pl->kills, sec / 60, sec % 60);
+					tr->hud_dm_fmt, pl->kills, sec / 60, sec % 60);
 			} else {
-				draw_text_gl(vp.x + vp.w - 170.0f * sc, vp.y + 34.0f * sc, 1.9f * sc, 0xFFFFFFFFu,
-					"L:%d S:%d", pg3d_enemies_to_kill(g) - g->dead_zombies, g->score);
+				if (g->portal_active)
+					draw_text_gl(vp.x + vp.w - 182.0f * sc, vp.y + 34.0f * sc, 1.6f * sc, 0xFF38BDF8u, "%s", tr->portal_open);
+				else
+					draw_text_gl(vp.x + vp.w - 170.0f * sc, vp.y + 34.0f * sc, 1.9f * sc, 0xFFFFFFFFu,
+						tr->hud_coop_fmt, pg3d_enemies_to_kill(g) - g->dead_zombies, g->score);
 			}
 			char wkey[24];
 			snprintf(wkey, sizeof(wkey), "wpn_%d", pl->cur_weapon + 1);
@@ -757,12 +773,46 @@ bool pg3d_render_frame(const Pg3dGame *g, const PgPadState pads[PG_MAX_LOCAL_PLA
 				draw_text_gl(vp.x + 54.0f * sc, vp.y + vp.h - 38.0f * sc, 2.2f * sc, 0xFFFFF59Du,
 					"%d/%d", pl->clip[pl->cur_weapon], pl->backpack[pl->cur_weapon]);
 			} else {
-				draw_text_gl(vp.x + 14.0f, vp.y + vp.h - 36.0f * sc, 2.0f * sc, 0xFFFFFFFFu, "%s", wd->name);
+				draw_text_gl(vp.x + 14.0f, vp.y + vp.h - 36.0f * sc, 2.0f * sc, 0xFFFFFFFFu, "%s", pg3d_loc_weapon_name(g->lang, wd->name));
 			}
-			draw_text_gl(vp.x + 14.0f, vp.y + 46.0f * sc, 1.8f * sc, pl->color_argb, "P%d %s %s", p + 1, lv->name, wd->name);
+			draw_text_gl(vp.x + 14.0f, vp.y + 46.0f * sc, 1.7f * sc, pl->color_argb,
+				"P%d %s %s", p + 1, pg3d_loc_map_name(g->lang, lv->name), pg3d_loc_weapon_name(g->lang, wd->name));
+			if (pl->reload_timer > 0.0f)
+				draw_text_gl(vp.x + vp.w * 0.5f - pg3d_utf8_strlen(tr->reloading) * 5.5f * sc, vp.y + vp.h * 0.62f, 2.0f * sc, 0xFFFFD840u, "%s", tr->reloading);
+		}
+		if (g->event_timer > 0.0f) {
+			const char *bmsg = pg3d_loc_banner(g->lang, g->event_banner);
+			draw_rect_gl(s_w * 0.5f - 230.0f, 66.0f, 460.0f, 36.0f, 0xB00F172Au);
+			draw_text_gl(s_w * 0.5f - pg3d_utf8_strlen(bmsg) * 6.0f, 75.0f, 2.0f, 0xFFFFD840u, "%s", bmsg);
 		}
 		if (lc >= 2) draw_rect_gl(0, s_h * 0.5f - 2.0f, (float)s_w, 4.0f, 0xFF000000u);
 		if (lc >= 3) draw_rect_gl(s_w * 0.5f - 2.0f, lc == 3 ? s_h * 0.5f : 0, 4.0f, lc == 3 ? s_h * 0.5f : (float)s_h, 0xFF000000u);
+		if (g->scene == PG3D_SCENE_PAUSED) {
+			draw_ui_tex_gl(a, "pause_bg", 0, 0, (float)s_w, (float)s_h, 0xC0FFFFFFu);
+			draw_ui_tex_gl(a, "pause_title", s_w * 0.5f - 180.0f, 100.0f, 360.0f, 80.0f, 0xFFFFFFFFu);
+			char lang_item[64];
+			snprintf(lang_item, sizeof(lang_item), tr->menu_lang_fmt, tr->lang_name);
+			const char *pi[5] = { tr->pause_resume, pg3d_audio_is_enabled() ? tr->audio_on : tr->audio_off, lang_item, tr->pause_restart, tr->pause_menu };
+			for (int i = 0; i < 5; i++) {
+				draw_rect_gl(s_w * 0.5f - 200.0f, 210.0f + i * 58.0f, 400.0f, 48.0f, g->pause_cursor == i ? 0xDD1E3A5Fu : 0xAA0F172Au);
+				draw_text_gl(s_w * 0.5f - 170.0f, 226.0f + i * 58.0f, 2.0f, 0xFFFFFFFFu, "%s", pi[i]);
+			}
+		} else if (g->scene == PG3D_SCENE_GAMEOVER) {
+			draw_ui_tex_gl(a, "gameover", 0, 0, (float)s_w, (float)s_h, 0xF0FFFFFFu);
+			draw_text_gl(s_w * 0.5f - 130.0f, 500.0f, 3.0f, 0xFFFFD840u, tr->gameover_score_fmt, g->score);
+		} else if (g->scene == PG3D_SCENE_RESULTS) {
+			draw_rect_gl(0, 0, (float)s_w, (float)s_h, 0xD0080D16u);
+			const char *win = g->mode == PG3D_MODE_CTF
+				? (g->winner_team == 0 ? tr->win_blue : (g->winner_team == 1 ? tr->win_red : tr->win_draw))
+				: tr->match_complete;
+			draw_text_gl(s_w * 0.5f - pg3d_utf8_strlen(win) * 9.0f, 140.0f, 3.0f, g->winner_team == 0 ? 0xFF38BDF8u : 0xFFFB7185u, "%s", win);
+			if (g->mode == PG3D_MODE_CTF)
+				draw_text_gl(s_w * 0.5f - 180.0f, 220.0f, 3.0f, 0xFFFFFFFFu, tr->results_ctf_fmt, g->team_score[0], g->team_score[1]);
+			for (int p = 0; p < g->local_players; p++)
+				draw_text_gl(s_w * 0.5f - 190.0f, 300.0f + p * 36.0f, 2.0f, g->players[p].color_argb,
+					tr->results_player_fmt, p + 1, g->players[p].kills, g->players[p].deaths);
+			draw_text_gl(s_w * 0.5f - pg3d_utf8_strlen(tr->results_hint) * 6.0f, 540.0f, 2.0f, 0xFFFFD840u, "%s", tr->results_hint);
+		}
 	}
 	(void)fps;
 

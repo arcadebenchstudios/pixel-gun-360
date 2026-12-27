@@ -11,6 +11,8 @@
 #include "pixelgun360_shaders.h"
 #include "src/pg3d_anim.h"
 #include "src/pg3d_audio.h"
+#include "src/pg3d_font.h"
+#include "src/pg3d_loc.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
 #include "xsdk/present.h"
@@ -28,6 +30,7 @@ enum {
 	PG3D_DYN_MAX_VERTS = 4096,
 	PG3D_DYN_MAX_INDICES = 6144,
 	PG3D_HUD_COL_MAX_QUADS = 128,
+	PG3D_FONT_MAX_QUADS = 8192,
 	PG3D_UI_TEX_MAX_QUADS = 128,
 	PG3D_MAX_TEXT_ITEMS = 128,
 };
@@ -53,7 +56,7 @@ static const XsdkVertexElement k_hud_layout[] = {
 typedef struct { float x, y, z, r, g, b, a; } HudColVert;
 typedef struct { float x, y, w, h; uint32_t argb; } HudColQuad;
 typedef struct { int32_t tex_idx; float x, y, w, h, u0, v0, u1, v1; uint32_t argb; PgViewport clip; } UiTexQuad;
-typedef struct { int32_t x, y; uint32_t scale, argb; PgViewport clip; char text[80]; } HudTextItem;
+typedef struct { int32_t x, y; uint32_t scale, argb; PgViewport clip; char text[160]; } HudTextItem;
 
 typedef struct {
 	uint32_t tex_idx;
@@ -80,6 +83,7 @@ typedef struct {
 	uint32_t dyn_v_off, dyn_i_off;
 	uint32_t hcol_v_off, hcol_i_off;
 	uint32_t uitex_v_off, uitex_i_off;
+	uint32_t font_v_off, font_i_off;
 	uint32_t fence;
 	bool fence_valid;
 } FrameSlot;
@@ -136,6 +140,10 @@ static Pg3dVertex s_ui_v[PG3D_UI_TEX_MAX_QUADS * 4];
 static uint16_t s_ui_i[PG3D_UI_TEX_MAX_QUADS * 6];
 static HudTextItem s_txt[PG3D_MAX_TEXT_ITEMS];
 static uint32_t s_txt_count;
+static HudColVert s_font_v[PG3D_FONT_MAX_QUADS * 4];
+static uint16_t s_font_i[PG3D_FONT_MAX_QUADS * 6];
+static uint32_t s_txt_i_start[PG3D_MAX_TEXT_ITEMS];
+static uint32_t s_txt_i_count[PG3D_MAX_TEXT_ITEMS];
 static PgMat4 s_enm_pose[PG3D_MAX_ENEMIES_LIVE][PG3D_MAX_PARTS];
 static bool s_enm_pose_valid[PG3D_MAX_ENEMIES_LIVE];
 static const XsdkTexture *s_last_tex0;
@@ -443,6 +451,8 @@ bool pg3d_render_init(const Pg3dAssets *assets)
 		sl->hcol_i_off = off;  off += align_up(PG3D_HUD_COL_MAX_QUADS * 6u * (uint32_t)sizeof(uint16_t), 64u);
 		sl->uitex_v_off = off; off += align_up(PG3D_UI_TEX_MAX_QUADS * 4u * (uint32_t)sizeof(Pg3dVertex), 64u);
 		sl->uitex_i_off = off; off += align_up(PG3D_UI_TEX_MAX_QUADS * 6u * (uint32_t)sizeof(uint16_t), 64u);
+		sl->font_v_off = off;  off += align_up(PG3D_FONT_MAX_QUADS * 4u * (uint32_t)sizeof(HudColVert), 64u);
+		sl->font_i_off = off;  off += align_up(PG3D_FONT_MAX_QUADS * 6u * (uint32_t)sizeof(uint16_t), 64u);
 		sl->mem = xsdk_gpu_alloc(off);
 		if (!sl->mem) { pg_log("rx: FATAL slot %d alloc (%u B) failed", i, (unsigned)off); return false; }
 	}
@@ -571,51 +581,64 @@ static void build_hud(const Pg3dGame *g, const PgPadState pads[4], uint32_t fps)
 {
 	hud_reset();
 	const Pg3dAssets *a = g->assets;
+	const Pg3dStrings *tr = pg3d_loc_get(g->lang);
 	const uint32_t W = s_r.width, H = s_r.height;
 	const PgViewport full = { 0, 0, W, H };
 
 	if (g->scene == PG3D_SCENE_MENU) {
 		hud_rect(0, 0, (float)W, (float)H, 0x90000000u);
-		hud_ui(a, "splash", W * 0.5f - 280.0f, 36.0f, 560.0f, 220.0f, 0xFFFFFFFFu, full);
-		hud_ui(a, "best_score", W * 0.5f - 140.0f, 272.0f, 280.0f, 56.0f, 0xFFFFFFFFu, full);
-		hud_text(full, (int32_t)W / 2 - 42, 290, 2, 0xFFFFD840u, "%d", g->best_score);
-		const char *items[4] = { "PLAY CAMPAIGN", "LOCAL 1P-4P / MAPS", pg3d_audio_is_enabled() ? "AUDIO: ON" : "AUDIO: OFF", "QUIT" };
-		for (int i = 0; i < 4; i++) {
+		hud_ui(a, "splash", W * 0.5f - 280.0f, 32.0f, 560.0f, 210.0f, 0xFFFFFFFFu, full);
+		hud_ui(a, "best_score", W * 0.5f - 140.0f, 256.0f, 280.0f, 56.0f, 0xFFFFFFFFu, full);
+		hud_text(full, (int32_t)W / 2 - 42, 274, 2, 0xFFFFD840u, "%d", g->best_score);
+		char lang_item[64];
+		snprintf(lang_item, sizeof(lang_item), tr->menu_lang_fmt, tr->lang_name);
+		const char *items[5] = { tr->menu_play, tr->menu_local, pg3d_audio_is_enabled() ? tr->audio_on : tr->audio_off, lang_item, tr->menu_quit };
+		for (int i = 0; i < 5; i++) {
 			const bool sel = (g->menu_cursor == i);
-			hud_rect(W * 0.5f - 180.0f, 355.0f + i * 62.0f, 360.0f, 50.0f, sel ? 0xDD1E3A5Fu : 0xAA111827u);
-			if (sel) hud_rect(W * 0.5f - 180.0f, 355.0f + i * 62.0f, 8.0f, 50.0f, 0xFF38BDF8u);
-			hud_text(full, (int32_t)W / 2 - 140, 368 + i * 62, 2, sel ? 0xFFFFFFFFu : 0xFFCBD5E1u, "%s", items[i]);
+			hud_rect(W * 0.5f - 200.0f, 332.0f + i * 56.0f, 400.0f, 46.0f, sel ? 0xDD1E3A5Fu : 0xAA111827u);
+			if (sel) hud_rect(W * 0.5f - 200.0f, 332.0f + i * 56.0f, 8.0f, 46.0f, 0xFF38BDF8u);
+			hud_text(full, (int32_t)W / 2 - 170, 347 + i * 56, 2, sel ? 0xFFFFFFFFu : 0xFFCBD5E1u, "%s", items[i]);
 		}
-		hud_ui(a, "start_btn", W * 0.5f + 220.0f, 355.0f, 180.0f, 80.0f, 0xFFFFFFFFu, full);
-		hud_text(full, 40, (int32_t)H - 42, 1, 0xFFE2E8F0u,
-			"PG3D-2.7/2.8 XBOX 360 PORT  |  %d MAPS  %u WEAPONS  |  %u FPS", a->level_count, (unsigned)a->weapon_count, (unsigned)fps);
+		hud_ui(a, "start_btn", W * 0.5f + 224.0f, 332.0f, 180.0f, 80.0f, 0xFFFFFFFFu, full);
+		hud_text(full, 40, (int32_t)H - 38, 1, 0xFFE2E8F0u,
+			tr->menu_footer_fmt, a->level_count, (unsigned)a->weapon_count, (unsigned)fps);
 		return;
 	}
 	if (g->scene == PG3D_SCENE_LOBBY) {
 		hud_rect(0, 0, (float)W, (float)H, 0xB8080D16u);
-		hud_text(full, 80, 48, 3, 0xFF38BDF8u, "LOCAL MULTIPLAYER & MAPS");
+		hud_text(full, 80, 44, 3, 0xFF38BDF8u, "%s", tr->lobby_title);
 		const Pg3dLevelInfo *li = &a->levels[g->current_level];
-		const char *labels[7] = { "LOCAL PLAYERS", "ORIGINAL MAP", "GAME MODE", "AI BOTS (DM/CTF)", "WEAPON UNLOCK", "LOOK SENS", "START MATCH" };
-		char vals[7][32];
-		snprintf(vals[0], 32, "<  %dP SPLIT-SCREEN  >", g->local_players);
-		snprintf(vals[1], 32, "<  %s (%d/%d)  >", li->name, g->current_level + 1, a->level_count);
-		snprintf(vals[2], 32, "<  %s  >", g->mode == PG3D_MODE_CTF ? "CAPTURE THE FLAG" : (g->mode == PG3D_MODE_DM ? "DEATHMATCH" : "CO-OP CAMPAIGN"));
-		snprintf(vals[3], 32, "<  %s  >", g->bot_count > 0 ? (g->bot_count == 4 ? "4 BOTS" : (g->bot_count == 6 ? "6 BOTS" : "8 BOTS")) : "OFF");
-		snprintf(vals[4], 32, "<  %s  >", g->unlock_all_weapons ? "ALL 14 WEAPONS" : "CLASSIC PROGRESSION");
-		snprintf(vals[5], 32, "<  %.2fx  >", g->sensitivity);
-		snprintf(vals[6], 32, "[ PRESS A / START ]");
-		for (int i = 0; i < 7; i++) {
+		const char *labels[8] = {
+			tr->lbl_players, tr->lbl_map, tr->lbl_mode, tr->lbl_bots,
+			tr->lbl_weapons, tr->lbl_sens, tr->lbl_lang, tr->lbl_start
+		};
+		char vals[8][64];
+		snprintf(vals[0], 64, tr->val_split_fmt, g->local_players);
+		snprintf(vals[1], 64, "<  %s (%d/%d)  >", pg3d_loc_map_name(g->lang, li->name), g->current_level + 1, a->level_count);
+		snprintf(vals[2], 64, "<  %s  >", g->mode == PG3D_MODE_CTF ? tr->mode_ctf : (g->mode == PG3D_MODE_DM ? tr->mode_dm : tr->mode_coop));
+		if (g->bot_count > 0) {
+			char btxt[32];
+			snprintf(btxt, sizeof(btxt), tr->bots_fmt, g->bot_count);
+			snprintf(vals[3], 64, "<  %s  >", btxt);
+		} else {
+			snprintf(vals[3], 64, "<  %s  >", tr->bots_off);
+		}
+		snprintf(vals[4], 64, "<  %s  >", g->unlock_all_weapons ? tr->wpn_all : tr->wpn_classic);
+		snprintf(vals[5], 64, "<  %.2fx  >", g->sensitivity);
+		snprintf(vals[6], 64, "<  %s  >", tr->lang_name);
+		snprintf(vals[7], 64, "%s", tr->press_start);
+		for (int i = 0; i < 8; i++) {
 			const bool sel = (g->lobby_cursor == i);
-			hud_rect(80.0f, 118.0f + i * 56.0f, 680.0f, 46.0f, sel ? 0xDD1E3A5Fu : 0xAA0F172Au);
-			hud_text(full, 104, 132 + i * 56, 2, sel ? 0xFFFFFFFFu : 0xFFCBD5E1u, "%s", labels[i]);
-			hud_text(full, 380, 132 + i * 56, 2, sel ? 0xFFFFD840u : 0xFF94A3B8u, "%s", vals[i]);
+			hud_rect(72.0f, 112.0f + i * 54.0f, 708.0f, 44.0f, sel ? 0xDD1E3A5Fu : 0xAA0F172Au);
+			hud_text(full, 92, 126 + i * 54, 2, sel ? 0xFFFFFFFFu : 0xFFCBD5E1u, "%s", labels[i]);
+			hud_text(full, 360, 126 + i * 54, 2, sel ? 0xFFFFD840u : 0xFF94A3B8u, "%s", vals[i]);
 		}
 		for (int p = 0; p < 4; p++) {
-			hud_rect(820.0f, 128.0f + p * 98.0f, 380.0f, 84.0f, p < g->local_players ? 0xCC1E293Bu : 0x660F172Au);
-			hud_rect(820.0f, 128.0f + p * 98.0f, 10.0f, 84.0f, g->players[p].color_argb);
-			hud_text(full, 848, 142 + p * 98, 2, p < g->local_players ? 0xFFFFFFFFu : 0xFF64748Bu, "PLAYER %d (PAD %d)", p + 1, p + 1);
-			hud_text(full, 848, 174 + p * 98, 1, pads[p].connected ? 0xFF4ADE80u : 0xFFFBBF24u,
-				p < g->local_players ? (pads[p].connected ? "CONNECTED - READY" : "ASSIGNED - PLUG IN PAD") : "INACTIVE");
+			hud_rect(820.0f, 120.0f + p * 98.0f, 392.0f, 84.0f, p < g->local_players ? 0xCC1E293Bu : 0x660F172Au);
+			hud_rect(820.0f, 120.0f + p * 98.0f, 10.0f, 84.0f, g->players[p].color_argb);
+			hud_text(full, 844, 134 + p * 98, 2, p < g->local_players ? 0xFFFFFFFFu : 0xFF64748Bu, tr->player_pad_fmt, p + 1, p + 1);
+			hud_text(full, 844, 168 + p * 98, 1, pads[p].connected ? 0xFF4ADE80u : 0xFFFBBF24u,
+				p < g->local_players ? (pads[p].connected ? tr->pad_ready : tr->pad_plug) : tr->pad_inactive);
 		}
 		return;
 	}
@@ -625,8 +648,8 @@ static void build_hud(const Pg3dGame *g, const PgPadState pads[4], uint32_t fps)
 		else snprintf(key, sizeof(key), "load_%d", (g->current_level < 7 ? g->current_level + 1 : 1));
 		hud_ui(a, key, 0, 0, (float)W, (float)H, 0xFFFFFFFFu, full);
 		hud_rect(0, (float)H - 64.0f, (float)W, 64.0f, 0xB0000000u);
-		hud_text(full, 40, (int32_t)H - 46, 2, 0xFFFFFFFFu, "LOADING %s... (%dP %s)",
-			a->levels[g->current_level].name, g->local_players, g->pvp_mode ? "PVP" : "CO-OP");
+		hud_text(full, 40, (int32_t)H - 46, 2, 0xFFFFFFFFu, tr->loading_fmt,
+			pg3d_loc_map_name(g->lang, a->levels[g->current_level].name), g->local_players, g->pvp_mode ? "PVP" : "CO-OP");
 		return;
 	}
 
@@ -650,19 +673,22 @@ static void build_hud(const Pg3dGame *g, const PgPadState pads[4], uint32_t fps)
 		if (g->mode == PG3D_MODE_CTF) {
 			const int sec = (int)(g->match_timer > 0.0f ? g->match_timer : 0.0f);
 			hud_text(vp, (int32_t)(vp.x + vp.w - 180 * sc), (int32_t)(vp.y + 32 * sc), tscale, 0xFF38BDF8u,
-				"B:%d R:%d %d:%02d", g->team_score[0], g->team_score[1], sec / 60, sec % 60);
+				tr->hud_ctf_fmt, g->team_score[0], g->team_score[1], sec / 60, sec % 60);
 		} else if (g->mode == PG3D_MODE_DM) {
 			const int sec = (int)(g->match_timer > 0.0f ? g->match_timer : 0.0f);
 			hud_text(vp, (int32_t)(vp.x + vp.w - 178 * sc), (int32_t)(vp.y + 32 * sc), tscale, 0xFFFFD840u,
-				"K:%d %d:%02d", pl->kills, sec / 60, sec % 60);
+				tr->hud_dm_fmt, pl->kills, sec / 60, sec % 60);
 		} else {
-			hud_text(vp, (int32_t)(vp.x + vp.w - 174 * sc), (int32_t)(vp.y + 32 * sc), tscale,
-				g->portal_active ? 0xFF38BDF8u : 0xFFFFFFFFu,
-				g->portal_active ? "PORTAL OPEN!" : "L:%d S:%d", left > 0 ? left : 0, g->score);
+			if (g->portal_active)
+				hud_text(vp, (int32_t)(vp.x + vp.w - 180 * sc), (int32_t)(vp.y + 32 * sc), tscale, 0xFF38BDF8u, "%s", tr->portal_open);
+			else
+				hud_text(vp, (int32_t)(vp.x + vp.w - 174 * sc), (int32_t)(vp.y + 32 * sc), tscale, 0xFFFFFFFFu,
+					tr->hud_coop_fmt, left > 0 ? left : 0, g->score);
 		}
 		if (g->event_timer > 0.0f && p == 0) {
-			hud_rect(W * 0.5f - 200.0f, 66.0f, 400.0f, 34.0f, 0xB00F172Au);
-			hud_text(full, (int32_t)W / 2 - 150, 74, 2, 0xFFFFD840u, "%s", g->event_banner);
+			const char *bmsg = pg3d_loc_banner(g->lang, g->event_banner);
+			hud_rect(W * 0.5f - 230.0f, 66.0f, 460.0f, 36.0f, 0xB00F172Au);
+			hud_text(full, (int32_t)W / 2 - pg3d_utf8_strlen(bmsg) * 6, 75, 2, 0xFFFFD840u, "%s", bmsg);
 		}
 		const Pg3dWeaponDef *wd = &a->weapons[pl->cur_weapon];
 		char wkey[24];
@@ -673,10 +699,11 @@ static void build_hud(const Pg3dGame *g, const PgPadState pads[4], uint32_t fps)
 			hud_text(vp, vp.x + (int32_t)(54 * sc), vp.y + (int32_t)(vp.h - 40 * sc), tscale, 0xFFFFF59Du,
 				"%d / %d", pl->clip[pl->cur_weapon], pl->backpack[pl->cur_weapon]);
 		} else {
-			hud_text(vp, vp.x + 14, vp.y + (int32_t)(vp.h - 38 * sc), tscale, 0xFFE2E8F0u, "%s", wd->name);
+			hud_text(vp, vp.x + 14, vp.y + (int32_t)(vp.h - 38 * sc), tscale, 0xFFE2E8F0u, "%s", pg3d_loc_weapon_name(g->lang, wd->name));
 		}
 		if (pl->reload_timer > 0.0f)
-			hud_text(vp, vp.x + (int32_t)(vp.w * 0.5f - 48), vp.y + (int32_t)(vp.h * 0.62f), tscale, 0xFFFFD840u, "RELOADING");
+			hud_text(vp, vp.x + (int32_t)(vp.w * 0.5f - pg3d_utf8_strlen(tr->reloading) * 3 * tscale),
+				vp.y + (int32_t)(vp.h * 0.62f), tscale, 0xFFFFD840u, "%s", tr->reloading);
 	}
 	if (lc == 2) hud_rect(0, H * 0.5f - 2.0f, (float)W, 4.0f, 0xFF000000u);
 	else if (lc == 3) {
@@ -688,27 +715,29 @@ static void build_hud(const Pg3dGame *g, const PgPadState pads[4], uint32_t fps)
 	}
 	if (g->scene == PG3D_SCENE_PAUSED) {
 		hud_ui(a, "pause_bg", 0, 0, (float)W, (float)H, 0xC0FFFFFFu, full);
-		hud_ui(a, "pause_title", W * 0.5f - 180.0f, 120.0f, 360.0f, 80.0f, 0xFFFFFFFFu, full);
-		const char *pi[4] = { "RESUME", pg3d_audio_is_enabled() ? "AUDIO: ON" : "AUDIO: OFF", "RESTART LEVEL", "MAIN MENU" };
-		for (int i = 0; i < 4; i++) {
-			hud_rect(W * 0.5f - 170.0f, 240.0f + i * 64.0f, 340.0f, 52.0f, g->pause_cursor == i ? 0xDD1E3A5Fu : 0xAA0F172Au);
-			hud_text(full, (int32_t)W / 2 - 120, 256 + i * 64, 2, 0xFFFFFFFFu, "%s", pi[i]);
+		hud_ui(a, "pause_title", W * 0.5f - 180.0f, 100.0f, 360.0f, 80.0f, 0xFFFFFFFFu, full);
+		char lang_item[64];
+		snprintf(lang_item, sizeof(lang_item), tr->menu_lang_fmt, tr->lang_name);
+		const char *pi[5] = { tr->pause_resume, pg3d_audio_is_enabled() ? tr->audio_on : tr->audio_off, lang_item, tr->pause_restart, tr->pause_menu };
+		for (int i = 0; i < 5; i++) {
+			hud_rect(W * 0.5f - 200.0f, 210.0f + i * 58.0f, 400.0f, 48.0f, g->pause_cursor == i ? 0xDD1E3A5Fu : 0xAA0F172Au);
+			hud_text(full, (int32_t)W / 2 - 170, 226 + i * 58, 2, 0xFFFFFFFFu, "%s", pi[i]);
 		}
 	} else if (g->scene == PG3D_SCENE_GAMEOVER) {
 		hud_ui(a, "gameover", 0, 0, (float)W, (float)H, 0xF0FFFFFFu, full);
-		hud_text(full, (int32_t)W / 2 - 130, 500, 3, 0xFFFFD840u, "SCORE: %d", g->score);
+		hud_text(full, (int32_t)W / 2 - 130, 500, 3, 0xFFFFD840u, tr->gameover_score_fmt, g->score);
 	} else if (g->scene == PG3D_SCENE_RESULTS) {
 		hud_rect(0, 0, (float)W, (float)H, 0xD0080D16u);
 		const char *win = g->mode == PG3D_MODE_CTF
-			? (g->winner_team == 0 ? "BLUE TEAM WINS!" : (g->winner_team == 1 ? "RED TEAM WINS!" : "MATCH DRAW!"))
-			: "MATCH COMPLETE!";
-		hud_text(full, (int32_t)W / 2 - 180, 140, 3, g->winner_team == 0 ? 0xFF38BDF8u : 0xFFFB7185u, "%s", win);
+			? (g->winner_team == 0 ? tr->win_blue : (g->winner_team == 1 ? tr->win_red : tr->win_draw))
+			: tr->match_complete;
+		hud_text(full, (int32_t)W / 2 - pg3d_utf8_strlen(win) * 9, 140, 3, g->winner_team == 0 ? 0xFF38BDF8u : 0xFFFB7185u, "%s", win);
 		if (g->mode == PG3D_MODE_CTF)
-			hud_text(full, (int32_t)W / 2 - 140, 220, 3, 0xFFFFFFFFu, "BLUE %d  -  %d RED", g->team_score[0], g->team_score[1]);
+			hud_text(full, (int32_t)W / 2 - 180, 220, 3, 0xFFFFFFFFu, tr->results_ctf_fmt, g->team_score[0], g->team_score[1]);
 		for (int p = 0; p < g->local_players; p++)
-			hud_text(full, (int32_t)W / 2 - 160, 300 + p * 36, 2, g->players[p].color_argb,
-				"P%d   KILLS: %d   DEATHS: %d", p + 1, g->players[p].kills, g->players[p].deaths);
-		hud_text(full, (int32_t)W / 2 - 200, 540, 2, 0xFFFFD840u, "A / START: REMATCH   B: MENU");
+			hud_text(full, (int32_t)W / 2 - 190, 300 + p * 36, 2, g->players[p].color_argb,
+				tr->results_player_fmt, p + 1, g->players[p].kills, g->players[p].deaths);
+		hud_text(full, (int32_t)W / 2 - pg3d_utf8_strlen(tr->results_hint) * 6, 540, 2, 0xFFFFD840u, "%s", tr->results_hint);
 	}
 }
 
@@ -1079,10 +1108,54 @@ bool pg3d_render_frame(const Pg3dGame *g, const PgPadState pads[PG_MAX_LOCAL_PLA
 			xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(sl->mem) + sl->uitex_i_off + i*6u*(uint32_t)sizeof(uint16_t), 6, false);
 		}
 	}
-	if (s_r.text_open) {
+	if (s_txt_count > 0) {
+		uint32_t vc = 0, ic = 0;
 		for (uint32_t i = 0; i < s_txt_count; i++) {
-			xsdk_gpu_set_scissor(s_txt[i].clip.x, s_txt[i].clip.y, s_txt[i].clip.w, s_txt[i].clip.h);
-			xsdk_text_draw(s_txt[i].x, s_txt[i].y, s_txt[i].scale, s_txt[i].argb, s_txt[i].text);
+			const HudTextItem *ti = &s_txt[i];
+			s_txt_i_start[i] = ic;
+			const float a = ((ti->argb>>24)&255)/255.0f, r = ((ti->argb>>16)&255)/255.0f, gr = ((ti->argb>>8)&255)/255.0f, b = (ti->argb&255)/255.0f;
+			const float sc = (float)(ti->scale ? ti->scale : 1u);
+			const char *p = ti->text;
+			int32_t cx = ti->x;
+			while (*p) {
+				const uint32_t cp = pg3d_utf8_next(&p);
+				uint8_t rows[10];
+				pg3d_glyph_rows(cp, rows);
+				for (int row = 0; row < 10; row++) {
+					if (!rows[row]) continue;
+					for (int col = 0; col < 5; col++) {
+						if ((rows[row] & (1 << (4 - col))) && (vc + 4 <= PG3D_FONT_MAX_QUADS * 4)) {
+							const float px = (float)cx + (float)col * sc;
+							const float py = (float)ti->y + (float)(row - 2) * sc;
+							const uint16_t bi = (uint16_t)vc;
+							s_font_v[vc++] = (HudColVert){ px, py, 0, r, gr, b, a };
+							s_font_v[vc++] = (HudColVert){ px + sc, py, 0, r, gr, b, a };
+							s_font_v[vc++] = (HudColVert){ px + sc, py + sc, 0, r, gr, b, a };
+							s_font_v[vc++] = (HudColVert){ px, py + sc, 0, r, gr, b, a };
+							s_font_i[ic++] = bi; s_font_i[ic++] = bi+1; s_font_i[ic++] = bi+2;
+							s_font_i[ic++] = bi; s_font_i[ic++] = bi+2; s_font_i[ic++] = bi+3;
+						}
+					}
+				}
+				cx += (int32_t)(6.0f * sc);
+			}
+			s_txt_i_count[i] = ic - s_txt_i_start[i];
+		}
+		if (ic > 0) {
+			write_gpu_words(sl->mem + (sl->font_v_off/4u), s_font_v, vc*(uint32_t)sizeof(HudColVert));
+			write_gpu_words(sl->mem + (sl->font_i_off/4u), s_font_i, ic*(uint32_t)sizeof(uint16_t));
+			xsdk_gpu_set_shaders(&s_r.hud_vs, &s_r.hud_ps);
+			xsdk_built_shader_set_literals(&hud_vert);
+			xsdk_built_shader_set_literals(&hud_frag);
+			xsdk_gpu_set_vertex_constants(HUD_VERT_PUSH, sc_push, HUD_VERT_PUSH_REGISTERS);
+			xsdk_gpu_set_vertices(0, xsdk_gpu_address(sl->mem) + sl->font_v_off, vc*(uint32_t)sizeof(HudColVert));
+			for (uint32_t i = 0; i < s_txt_count; i++) {
+				if (s_txt_i_count[i] == 0) continue;
+				xsdk_gpu_set_scissor(s_txt[i].clip.x, s_txt[i].clip.y, s_txt[i].clip.w, s_txt[i].clip.h);
+				xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST,
+					xsdk_gpu_address(sl->mem) + sl->font_i_off + s_txt_i_start[i] * (uint32_t)sizeof(uint16_t),
+					s_txt_i_count[i], false);
+			}
 		}
 	}
 	xsdk_gpu_resolve(address, s_r.width, s_r.height, clear_argb);

@@ -14,16 +14,23 @@ static bool s_prev_fire[PG_MAX_LOCAL_PLAYERS];
 static float s_rumble_timer[PG_MAX_LOCAL_PLAYERS];
 
 #ifdef __XSDK__
-static float norm_stick(int16_t raw)
+static void norm_stick_pair(int16_t rx, int16_t ry, float dead, float *ox, float *oy)
 {
-	const float dead = 7800.0f;
-	const float f = (float)raw;
-	if (pg_absf(f) < dead)
-		return 0.0f;
-	const float sign = (f < 0.0f) ? -1.0f : 1.0f;
-	const float mag = pg_clampf((pg_absf(f) - dead) / (32767.0f - dead), 0.0f, 1.0f);
+	const float fx = (float)rx;
+	const float fy = (float)ry;
+	const float len = sqrtf(fx * fx + fy * fy);
+	if (len < dead) {
+		*ox = 0.0f;
+		*oy = 0.0f;
+		return;
+	}
+	const float nx = fx / len;
+	const float ny = fy / len;
+	const float mag = pg_clampf((len - dead) / (32767.0f - dead), 0.0f, 1.0f);
 	// Mild quadratic curve for fine FPS aiming near center, fast turn at full lock.
-	return sign * (mag * 0.45f + mag * mag * 0.55f);
+	const float curved = mag * 0.45f + mag * mag * 0.55f;
+	*ox = pg_clampf(nx * curved, -1.0f, 1.0f);
+	*oy = pg_clampf(ny * curved, -1.0f, 1.0f);
 }
 #endif
 
@@ -120,10 +127,9 @@ void pg_input_poll(PgPadState pads[PG_MAX_LOCAL_PLAYERS], float dt)
 			const uint16_t btn = st.gamepad.buttons;
 			const uint16_t edge = (uint16_t)(btn & ~s_prev_buttons[i]);
 			pads[i].connected = true;
-			pads[i].move_x = norm_stick(st.gamepad.thumb_lx);
-			pads[i].move_y = norm_stick(st.gamepad.thumb_ly);
-			pads[i].look_x = norm_stick(st.gamepad.thumb_rx);
-			pads[i].look_y = norm_stick(st.gamepad.thumb_ry);
+			// Radial deadzones: official XInput move deadzone, slightly wider look deadzone to stop worn-stick drift.
+			norm_stick_pair(st.gamepad.thumb_lx, st.gamepad.thumb_ly, 8689.0f, &pads[i].move_x, &pads[i].move_y);
+			norm_stick_pair(st.gamepad.thumb_rx, st.gamepad.thumb_ry, 10500.0f, &pads[i].look_x, &pads[i].look_y);
 			pads[i].trigger_l = (float)st.gamepad.left_trigger / 255.0f;
 			pads[i].trigger_r = (float)st.gamepad.right_trigger / 255.0f;
 

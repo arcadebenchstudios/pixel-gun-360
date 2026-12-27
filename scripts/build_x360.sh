@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TOOLCHAIN="${XSDK_TOOLCHAIN:-/media/miguel/Leonida/xsdk-gcc}"
+TOOLCHAIN="${XSDK_TOOLCHAIN:-$HOME/xsdk-gcc}"
 BUILD="$ROOT/build/x360"
 
 if [ ! -x "$TOOLCHAIN/bin/powerpc-xsdk-elf-gcc" ]; then

@@ -36,17 +36,16 @@ BASE_LEVEL_DEFS = [
     ("Level1_cementery.unity", "CEMETERY",   "level1_background.mp3", 1),
     ("Level2_maze.unity",      "MAZE",       "level2_background.mp3", 2),
     ("Level3_city.unity",      "CITY",       "level3_background.mp3", 3),
-    ("level4.unity",           "FOREST",     "level4_background.mp3", 4),
-    ("level6.unity",           "HOSPITAL",   "level5_background.mp3", 5),
-    ("level1_prison.unity",    "PRISON",     "level6_background.mp3", 6),
+    ("level4.unity",           "HOSPITAL",   "level4_background.mp3", 4),
+    ("level6.unity",           "GLUK",       "level5_background.mp3", 5),
     ("Level_Area51.unity",     "AREA 51",    "level7_background.mp3", 7),
-    ("Level2.unity",           "FARM",       "level1_background.mp3", 1),
 ]
 
+# Optional clean PG3D-2.8 maps (Arena.unity replaces PG3D-2.7's broken level1_prison.unity;
+# Level2.unity is an untextured empty prototype and level_jail_2.unity exports sideways at 220k tris).
 EXTRA_28_LEVEL_DEFS = [
     ("Arena.unity",            "ARENA",      "level2_background.mp3", 2),
-    ("Gluk.unity",             "GLUK",       "level4_background.mp3", 4),
-    ("level_jail_2.unity",     "PRISON 2",   "level6_background.mp3", 6),
+    ("Gluk.unity",             "GLUK DAY",   "level4_background.mp3", 4),
 ]
 
 def _resolve_assets_dir(p: Path) -> Path:

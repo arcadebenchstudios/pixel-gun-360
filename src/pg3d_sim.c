@@ -221,14 +221,14 @@ static bool raycast_level(const Pg3dLevel *lv, PgVec3 orig, PgVec3 dir, float ma
 static float sample_ground_y(const Pg3dLevel *lv, float x, float y, float z, float fallback_y)
 {
 	grid_rebuild(lv);
-	const PgVec3 orig = pg_v3(x, y + 0.90f, z);
+	const PgVec3 orig = pg_v3(x, y + 0.55f, z);
 	const PgVec3 down = pg_v3(0.0f, -1.0f, 0.0f);
 	float best_y = -1e9f;
 
 	for (uint32_t i = 0; i < lv->box_col_count; i++) {
 		const Pg3dAabb *b = &lv->box_cols[i];
 		if (x >= b->min_x - 0.1f && x <= b->max_x + 0.1f && z >= b->min_z - 0.1f && z <= b->max_z + 0.1f) {
-			if (b->max_y <= y + 0.90f && b->max_y > best_y) best_y = b->max_y;
+			if (b->max_y <= y + 0.55f && b->max_y > best_y) best_y = b->max_y;
 		}
 	}
 	if (s_grid.tri_idx) {
@@ -241,7 +241,7 @@ static float sample_ground_y(const Pg3dLevel *lv, float x, float y, float z, flo
 			float t = 18.0f;
 			if (ray_tri(orig, down, tr, 18.0f, &t)) {
 				const float hy = orig.y - t;
-				if (hy > best_y && hy <= y + 0.90f) best_y = hy;
+				if (hy > best_y && hy <= y + 0.55f) best_y = hy;
 			}
 		}
 	}
@@ -397,7 +397,8 @@ static void spawn_player_at_level(Pg3dGame *g, int32_t idx, bool preserve_health
 	p->color_argb = (g->mode == PG3D_MODE_CTF) ? k_team_col[p->team] : k_pcolors[idx];
 
 	const PgVec3 sp = pick_team_spawn(lv, p->team, idx, g->mode == PG3D_MODE_CTF);
-	const float gy = sample_ground_y(lv, sp.x, sp.y + 1.0f, sp.z, lv->player_spawn.y);
+	// Probe from sp.y (not sp.y+1.0f) so low-ceiling indoor maps like HOSPITAL (roof at 3.0m) spawn INSIDE on the floor!
+	const float gy = sample_ground_y(lv, sp.x, sp.y, sp.z, lv->player_spawn.y);
 	p->pos = pg_v3(sp.x, gy > -1e5f ? gy : sp.y, sp.z);
 	p->vel = pg_v3(0, 0, 0);
 	p->yaw = (g->mode == PG3D_MODE_CTF && p->team == 1) ? lv->player_yaw + PG_PI : lv->player_yaw;
@@ -417,7 +418,7 @@ static void init_flags(Pg3dGame *g)
 	for (int t = 0; t < 2; t++) {
 		Pg3dFlag *fl = &g->flags[t];
 		const PgVec3 bp = pick_team_spawn(lv, t, 0, true);
-		const float gy = sample_ground_y(lv, bp.x, bp.y + 1.0f, bp.z, lv->player_spawn.y);
+		const float gy = sample_ground_y(lv, bp.x, bp.y, bp.z, lv->player_spawn.y);
 		fl->base_pos = pg_v3(bp.x, gy > -1e5f ? gy : bp.y, bp.z);
 		fl->pos = fl->base_pos;
 		fl->state = PG3D_FLAG_AT_BASE;
@@ -437,7 +438,7 @@ static void spawn_bot(Pg3dGame *g, int32_t bi)
 	snprintf(b->name, sizeof(b->name), "BOT %d", bi + 1);
 	b->color_argb = (g->mode == PG3D_MODE_CTF) ? k_team_col[b->team] : 0xFFF59E0Bu;
 	const PgVec3 sp = pick_team_spawn(lv, b->team, bi + 1, g->mode == PG3D_MODE_CTF);
-	const float gy = sample_ground_y(lv, sp.x, sp.y + 1.5f, sp.z, lv->player_spawn.y);
+	const float gy = sample_ground_y(lv, sp.x, sp.y, sp.z, lv->player_spawn.y);
 	b->pos = pg_v3(sp.x, gy > -1e5f ? gy : sp.y, sp.z);
 	b->ground_y = b->pos.y;
 	b->vel = pg_v3(0, 0, 0);
@@ -1403,12 +1404,16 @@ void pg3d_sim_update(Pg3dGame *g, const PgPadState pads[PG_MAX_LOCAL_PLAYERS], f
 	const PgPadState *p0 = &pads[0];
 
 	if (g->scene == PG3D_SCENE_MENU) {
-		if (p0->dpad_up_pressed) g->menu_cursor = (g->menu_cursor + 3) % 4;
-		if (p0->dpad_down_pressed) g->menu_cursor = (g->menu_cursor + 1) % 4;
+		if (p0->dpad_up_pressed) g->menu_cursor = (g->menu_cursor + 4) % 5;
+		if (p0->dpad_down_pressed) g->menu_cursor = (g->menu_cursor + 1) % 5;
+		const int mdir = p0->dpad_right_pressed ? 1 : (p0->dpad_left_pressed ? -1 : 0);
+		if (mdir != 0 && g->menu_cursor == 3)
+			g->lang = (Pg3dLang)(((int)g->lang + mdir + PG3D_LANG_COUNT) % PG3D_LANG_COUNT);
 		if (p0->a_pressed || p0->start_pressed) {
 			if (g->menu_cursor == 0) { g->mode = PG3D_MODE_COOP; pg3d_sim_start_campaign(g, 0); }
 			else if (g->menu_cursor == 1) { g->scene = PG3D_SCENE_LOBBY; g->lobby_cursor = 0; }
 			else if (g->menu_cursor == 2) pg3d_audio_set_enabled(!pg3d_audio_is_enabled());
+			else if (g->menu_cursor == 3) g->lang = (Pg3dLang)(((int)g->lang + 1) % PG3D_LANG_COUNT);
 			else g->request_quit = true;
 		}
 		return;
@@ -1418,8 +1423,8 @@ void pg3d_sim_update(Pg3dGame *g, const PgPadState pads[PG_MAX_LOCAL_PLAYERS], f
 			g->pad_connected[i] = pads[i].connected;
 			if (pads[i].connected && pads[i].a_pressed && g->local_players <= i) g->local_players = i + 1;
 		}
-		if (p0->dpad_up_pressed) g->lobby_cursor = (g->lobby_cursor + 6) % 7;
-		if (p0->dpad_down_pressed) g->lobby_cursor = (g->lobby_cursor + 1) % 7;
+		if (p0->dpad_up_pressed) g->lobby_cursor = (g->lobby_cursor + 7) % 8;
+		if (p0->dpad_down_pressed) g->lobby_cursor = (g->lobby_cursor + 1) % 8;
 		const int dir = p0->dpad_right_pressed ? 1 : (p0->dpad_left_pressed ? -1 : 0);
 		if (dir != 0) {
 			if (g->lobby_cursor == 0) g->local_players = pg_clampi(g->local_players + dir, 1, 4);
@@ -1432,8 +1437,9 @@ void pg3d_sim_update(Pg3dGame *g, const PgPadState pads[PG_MAX_LOCAL_PLAYERS], f
 			}
 			else if (g->lobby_cursor == 4) g->unlock_all_weapons = !g->unlock_all_weapons;
 			else if (g->lobby_cursor == 5) g->sensitivity = (g->sensitivity < 0.85f) ? 1.0f : (g->sensitivity > 1.2f ? 0.7f : 1.45f);
+			else if (g->lobby_cursor == 6) g->lang = (Pg3dLang)(((int)g->lang + dir + PG3D_LANG_COUNT) % PG3D_LANG_COUNT);
 		}
-		if (p0->start_pressed || (p0->a_pressed && g->lobby_cursor == 6)) pg3d_sim_start_campaign(g, g->current_level);
+		if (p0->start_pressed || (p0->a_pressed && g->lobby_cursor == 7)) pg3d_sim_start_campaign(g, g->current_level);
 		else if (p0->b_pressed || p0->back_pressed) g->scene = PG3D_SCENE_MENU;
 		return;
 	}
@@ -1451,13 +1457,17 @@ void pg3d_sim_update(Pg3dGame *g, const PgPadState pads[PG_MAX_LOCAL_PLAYERS], f
 		return;
 	}
 	if (g->scene == PG3D_SCENE_PAUSED) {
-		if (p0->dpad_up_pressed) g->pause_cursor = (g->pause_cursor + 3) % 4;
-		if (p0->dpad_down_pressed) g->pause_cursor = (g->pause_cursor + 1) % 4;
+		if (p0->dpad_up_pressed) g->pause_cursor = (g->pause_cursor + 4) % 5;
+		if (p0->dpad_down_pressed) g->pause_cursor = (g->pause_cursor + 1) % 5;
+		const int pdir = p0->dpad_right_pressed ? 1 : (p0->dpad_left_pressed ? -1 : 0);
+		if (pdir != 0 && g->pause_cursor == 2)
+			g->lang = (Pg3dLang)(((int)g->lang + pdir + PG3D_LANG_COUNT) % PG3D_LANG_COUNT);
 		if (p0->start_pressed || p0->b_pressed) { g->scene = PG3D_SCENE_PLAYING; return; }
 		if (p0->a_pressed) {
 			if (g->pause_cursor == 0) g->scene = PG3D_SCENE_PLAYING;
 			else if (g->pause_cursor == 1) pg3d_audio_set_enabled(!pg3d_audio_is_enabled());
-			else if (g->pause_cursor == 2) pg3d_sim_start_campaign(g, g->current_level);
+			else if (g->pause_cursor == 2) g->lang = (Pg3dLang)(((int)g->lang + 1) % PG3D_LANG_COUNT);
+			else if (g->pause_cursor == 3) pg3d_sim_start_campaign(g, g->current_level);
 			else { g->scene = PG3D_SCENE_MENU; pg3d_audio_set_music(g->sfx_menu_music, 0.36f); }
 		}
 		return;

@@ -84,6 +84,7 @@ int main(int argc, char **argv)
 	int32_t cli_frames = 0;
 	const char *cli_shot = NULL;
 	int32_t cli_shot_frame = 0;
+	Pg3dLang cli_lang = PG3D_LANG_EN;
 
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--data") == 0 && i + 1 < argc) data_dir = argv[++i];
@@ -101,6 +102,12 @@ int main(int argc, char **argv)
 		else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) cli_frames = atoi(argv[++i]);
 		else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) cli_shot = argv[++i];
 		else if (strcmp(argv[i], "--shot-frame") == 0 && i + 1 < argc) cli_shot_frame = atoi(argv[++i]);
+		else if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
+			const char *lg = argv[++i];
+			if (strcmp(lg, "pt") == 0 || strcmp(lg, "pt-br") == 0 || strcmp(lg, "pt_br") == 0) cli_lang = PG3D_LANG_PT_BR;
+			else if (strcmp(lg, "ru") == 0) cli_lang = PG3D_LANG_RU;
+			else cli_lang = PG3D_LANG_EN;
+		}
 	}
 	if (cli_shot) {
 		pg3d_host_set_screenshot(cli_shot, cli_shot_frame > 0 ? cli_shot_frame : (cli_frames > 1 ? cli_frames - 1 : 4));
@@ -140,6 +147,7 @@ int main(int argc, char **argv)
 	s_game.pvp_mode = (s_game.mode != PG3D_MODE_COOP);
 	s_game.bot_count = cli_bots;
 	s_game.unlock_all_weapons = cli_unlock;
+	s_game.lang = cli_lang;
 	if (cli_level < 0) cli_level = 0;
 	if (cli_level >= s_assets.level_count) cli_level = s_assets.level_count - 1;
 	s_game.current_level = cli_level;

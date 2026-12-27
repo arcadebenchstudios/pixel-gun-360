@@ -5,8 +5,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 XSDK_DIR="${XSDK_DIR:-$ROOT/third_party/xsdk}"
-PREFIX="${PREFIX:-/media/miguel/Leonida/xsdk-gcc}"
-WORK="${WORK:-/media/miguel/Leonida/xsdk-gcc-work}"
+PREFIX="${PREFIX:-$HOME/xsdk-gcc}"
+WORK="${WORK:-$HOME/xsdk-gcc-work}"
 JOBS="${JOBS:-$(nproc)}"
 TC_DIR="$XSDK_DIR/tools/toolchain"
 

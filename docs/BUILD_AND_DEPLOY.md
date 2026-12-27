@@ -9,7 +9,7 @@ Host: Linux x86_64 (tested on Ubuntu/Mint 24.04). No Windows VM or Microsoft XDK
 - `cmake` (3.25+) and `ninja`
 - For the optional Linux host OpenGL preview: `libsdl2-dev`, `libgl1-mesa-dev`
 
-`setup_toolchain.sh` downloads GMP/MPFR/MPC/ISL in-tree via GCC's `contrib/download_prerequisites`, so **root/sudo is not required**. By default it installs into `/media/miguel/Leonida/xsdk-gcc` (override with `PREFIX=` and `WORK=`).
+`setup_toolchain.sh` downloads GMP/MPFR/MPC/ISL in-tree via GCC's `contrib/download_prerequisites`, so **root/sudo is not required**. By default it installs into `$HOME/xsdk-gcc` (override with `PREFIX=` and `WORK=`).
 
 > **Fast C-only path:** Since both `libxsdk.a` and this port are pure C17, `scripts/finish_c_toolchain.sh` reuses `binutils` + `gcc-stage1` + `newlib` and skips the lengthy C++ stage-2 GCC build, paired with `cmake/xsdk_c_only.cmake`.
 
@@ -19,21 +19,23 @@ Host: Linux x86_64 (tested on Ubuntu/Mint 24.04). No Windows VM or Microsoft XDK
 ./scripts/setup_toolchain.sh
 ```
 
-## 2. Convert Original PG3D-2.7 Assets
+## 2. Convert User-Supplied PG3D-2.7 (+ Optional 2.8 / Extra Weapons) Assets
 
-Clone `PixelArchives/PG3D-2.7` into `upstream/PG3D-2.7` (gitignored), then run:
+Supply your own local copy of `PG3D-2.7` (and optional `PG3D-2.8` / `extra_weapons`) in `upstream/` (gitignored) or pass custom paths via flags, then run:
 
 ```bash
-python3 tools/pg3d_convert.py
+python3 tools/pg3d_convert_v2.py
+# Or use the companion GUI/CLI packager:
+python3 tools/packager.py
 ```
 
-Outputs `build/data/` (`42.47 MB` total, big-endian binary packs):
+Outputs `build/data/` (big-endian binary packs; ~48–50 MB for the curated 8-map pack):
 - `manifest.bin` (`PGMF`)
 - `audio.bin` (`PGAU`, 32 clips, 16.65 MB)
-- `ui.bin` (`PGUI`, 25 UI textures, 6.27 MB)
-- `weapons.bin` (`PGWP`, 6 weapons + real `player.png` arm fallback, 0.88 MB)
-- `enemies.bin` (`PGEN`, 7 enemies + 25 level skins, 0.55 MB)
-- `level_0.bin`..`level_7.bin` (`PGLV`, 8 scenes)
+- `ui.bin` (`PGUI`, 25 base or 33 total UI/weapon-icon textures)
+- `weapons.bin` (`PGW2`, 6 base or 14 total weapons with `.anim` motion curves)
+- `enemies.bin` (`PGE2`, 7 XZ-centered animated enemies + `player_rig` + 25 level skins)
+- `level_0.bin`..`level_7.bin` (`PGL2`, 6 base PG3D-2.7 maps + 2 optional PG3D-2.8 maps with baked `.exr` lightmaps & UV2)
 
 ## 3. Build Native Xbox 360 `.xex`
 
