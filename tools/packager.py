@@ -43,12 +43,35 @@ def validate_pg27(p: Path) -> tuple[bool, str]:
     ad = resolve_assets_dir(p)
     if not ad.is_dir():
         return False, f"Folder does not exist:\n{ad}"
-    if not (ad / "Resources" / "Weapons").is_dir():
-        return False, f"Missing Resources/Weapons inside:\n{ad}\nSelect the PG3D-2.7 root or its Assets/ folder."
+    missing = []
+    for rel in ("Resources/Weapons", "GameObject", "Texture2D/player.png"):
+        if not (ad / rel).exists():
+            missing.append(rel)
+    if missing:
+        return False, (
+            f"Incomplete PG3D-2.7 Assets folder:\n{ad}\n\n"
+            f"Missing: {', '.join(missing)}\n"
+            "Select an extracted PG3D-2.7 Unity project root (or its Assets/ folder)."
+        )
     return True, f"Valid PG3D-2.7 Assets: {ad}"
 
 
+def check_ffmpeg() -> tuple[bool, str]:
+    if shutil.which("ffmpeg"):
+        return True, "ffmpeg found"
+    return False, (
+        "ffmpeg was not found on PATH.\n\n"
+        "Install ffmpeg before converting assets (needed for audio & .exr lightmaps):\n"
+        "  • Linux (Debian/Ubuntu/Mint): sudo apt install ffmpeg\n"
+        "  • macOS (Homebrew):           brew install ffmpeg\n"
+        "  • Windows (winget):           winget install Gyan.FFmpeg"
+    )
+
+
 def run_build(pg27: Path, pg28: Path | None, extra_wpn: Path | None, xex_path: Path | None, out_dir: Path, log_fn):
+    ok_ff, msg_ff = check_ffmpeg()
+    if not ok_ff:
+        raise RuntimeError(msg_ff)
     ok, msg = validate_pg27(pg27)
     if not ok:
         raise RuntimeError(msg)

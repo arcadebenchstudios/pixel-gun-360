@@ -8,6 +8,20 @@ Native C17 Xbox 360 (RGH/JTAG) port of classic **Pixel Gun 3D 2.7/2.8**, targeti
 
 You do **not** need to install GCC or build C code. Grab the prebuilt `pixelgun360.xex` from the **Releases** page, supply your own legally obtained game assets, and run the packager:
 
+### Prerequisites
+- **Python 3.10+** with Pillow (`python3 -m pip install -r tools/requirements.txt`)
+- **`ffmpeg`** installed and on `PATH` (used to decode audio clips and baked `.exr` lightmaps)
+  - Linux: `sudo apt install ffmpeg` | macOS: `brew install ffmpeg` | Windows: `winget install Gyan.FFmpeg`
+
+### Required Game Data
+The converter reads **extracted Unity project folders** (not raw `.apk` files — export your legally obtained copy with **AssetRipper** into a Unity project containing `Assets/`, `.unity`, `.prefab`, `.anim`, `.exr`, and `.meta` files).
+
+| Pack | Status | What It Adds | Expected Contents |
+|---|---|---|---|
+| **PG3D-2.7** *(Unity project)* | **Required** | 6 maps (`CEMETERY`, `MAZE`, `CITY`, `HOSPITAL`, `GLUK`, `AREA 51`), 6 base weapons, 7 enemies, player rig, 25 skins, 32 audio clips, 25 UI textures | Root or `Assets/` with `Resources/Weapons/`, `GameObject/`, `Texture2D/player.png`, `Resources/skins/`, `AnimationClip/`, `AudioClip/`, `Scenes/`, lightmaps & `.meta` files |
+| **PG3D-2.8** *(Unity project)* | Optional | 2 extra maps: `ARENA` and `GLUK DAY` | Root or `Assets/` with `Arena.unity`, `Gluk.unity`, referenced assets & `.meta` files |
+| **Extra Weapons** *(flat folder)* | Optional | 8 classic weapons (`AK-47`, `MP5`, `DESERT EAGLE`, `COMBAT KNIFE`, `MINIGUN`, `RAILGUN`, `GLOCK 18`, `M16 RIFLE`) | `.obj` + `.png` pairs (`ak47`, `mp5`, `eagle`, `knife`, `minigun`, `railgun`, `glock`, `m16`) plus icons (`ak47_icon.png`, `glock_icon.png`, `knife_icon.png`, `minigun_icon.png`, `spas_icon.png`, `m16_icon.png`) |
+
 ### Option 1 — Companion GUI App (Easiest)
 ```bash
 python3 -m pip install -r tools/requirements.txt

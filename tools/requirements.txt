@@ -1,1 +1,3 @@
 Pillow>=9.0
+# System prerequisite (not pip): ffmpeg must be installed and available on PATH
+# (used to decode original audio clips and baked .exr lightmaps).
